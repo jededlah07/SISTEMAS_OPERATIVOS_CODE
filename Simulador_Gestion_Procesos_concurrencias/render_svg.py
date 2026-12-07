@@ -237,3 +237,105 @@ def render_smokers(s):
     b.append(legend([("wait", "Esperando"), ("crit", "Armando o agente"), ("ok", "Fumando"), ("sleep", "Pusher"),
                      ("done", "Terminado")], 20, H - 22))
     return svg_wrap(W, H, "".join(b))
+
+
+def render_mem_timeline(sim, upto, W=1100):
+    snaps, so, user = sim["snaps"], sim["so"], sim["user"]
+    T = len(snaps)
+    upto = max(0, min(upto, T))
+    x0, x1, top, hu = 80, W - 20, 62, 440
+    cw = (x1 - x0) / max(T, 1)
+    sc = hu / user
+    H = top + hu + 74
+    ids = [j["id"] for j in sim["jobs"]]
+    b = ['<defs><pattern id="fe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+         '<rect width="8" height="8" fill="#fed7aa"/><line x1="0" y1="0" x2="0" y2="8" stroke="#ea580c" stroke-width="3"/>'
+         '</pattern></defs>',
+         f'<rect x="{x0}" y="18" width="{x1 - x0}" height="34" fill="#ddd6f0" stroke="#94a3b8"/>',
+         txt((x0 + x1) / 2, 41, f"Sistema Operativo: {so} K", 14, "700"),
+         f'<rect x="{x0}" y="{top}" width="{x1 - x0}" height="{hu}" fill="#ffffff" stroke="#334155"/>']
+    open_, runs = {}, []
+    for k in range(upto):
+        keys = set()
+        for blk in snaps[k]["blocks"]:
+            if blk["job"] is not None or blk["fe"]:
+                keys.add((blk["start"], blk["size"], blk["job"], blk["used"], blk["fe"]))
+        for key in [q for q in open_ if q not in keys]:
+            runs.append((key, open_.pop(key), k))
+        for key in keys:
+            open_.setdefault(key, k)
+    for key, t0 in open_.items():
+        runs.append((key, t0, upto))
+    for (start, size, job, used, fe), t0, t1 in runs:
+        x, w = x0 + t0 * cw, (t1 - t0) * cw
+        y = top + (start - so) * sc
+        if job is not None:
+            hj = used * sc
+            b.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{hj:.1f}" fill="{pcolor(job)}" stroke="#334155" stroke-width="0.8"/>')
+            if w >= 24 and hj >= 14:
+                b.append(txt(x + w / 2, y + hj / 2 + 4, ids[job], 11, "700", "#0f172a"))
+            if size > used:
+                hf = (size - used) * sc
+                b.append(f'<rect x="{x:.1f}" y="{y + hj:.1f}" width="{w:.1f}" height="{hf:.1f}" fill="#fbcfe8" stroke="#be185d" stroke-width="0.6"/>')
+                if w >= 46 and hf >= 14:
+                    b.append(txt(x + w / 2, y + hj + hf / 2 + 4, f"{size - used}K F.I.", 10, "600", "#831843"))
+        else:
+            hf = size * sc
+            b.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{hf:.1f}" fill="url(#fe)" stroke="#ea580c" stroke-width="0.6"/>')
+            if w >= 46 and hf >= 14:
+                b.append(txt(x + w / 2, y + hf / 2 + 4, f"F.E. {size}K", 10, "700", "#7c2d12"))
+    first = snaps[0]["blocks"]
+    if sim["fixed"]:
+        for blk in first:
+            y = top + (blk["start"] - so) * sc
+            b.append(f'<line x1="{x0}" y1="{y:.1f}" x2="{x1}" y2="{y:.1f}" stroke="#0f172a" stroke-width="1.4"/>')
+            b.append(txt(x0 - 8, y + blk["size"] * sc / 2 + 4, f"{blk['size']} K", 13, "700", "#0f172a", "end"))
+    else:
+        step = max(1, round(user / 8))
+        for a in range(0, user + 1, step):
+            y = top + a * sc
+            b.append(f'<line x1="{x0 - 5}" y1="{y:.1f}" x2="{x0}" y2="{y:.1f}" stroke="#334155"/>')
+            b.append(txt(x0 - 8, y + 4, f"{a} K", 11, "400", "#334155", "end"))
+    every = max(1, math.ceil(T / 24))
+    for k in range(0, T, every):
+        b.append(txt(x0 + (k + 0.5) * cw, top + hu + 16, f"{(k + 1) / 10:.1f}", 10, "600", "#334155"))
+    b.append(txt((x0 + x1) / 2, top + hu + 34, "Tiempo (s)", 11, "400", "#334155"))
+    if upto < T:
+        b.append(f'<line x1="{x0 + upto * cw:.1f}" y1="{top}" x2="{x0 + upto * cw:.1f}" y2="{top + hu}" stroke="#2563eb" stroke-width="2"/>')
+    ly, lx = H - 22, x0
+    for fill, stroke, label in (("#fbcfe8", "#be185d", "Fragmentación interna (F.I.)"),
+                                ("url(#fe)", "#ea580c", "Fragmentación externa (F.E.)"),
+                                ("#ffffff", "#334155", "Libre")):
+        b.append(f'<rect x="{lx}" y="{ly}" width="14" height="14" fill="{fill}" stroke="{stroke}"/>')
+        b.append(txt(lx + 20, ly + 11, label, 11, "400", "#334155", "start"))
+        lx += 40 + 7 * len(label)
+    return svg_wrap(W, H, "".join(b))
+
+
+def render_mem_map(snap, so, user, ids):
+    W, top, hu = 320, 14, 420
+    total = so + user
+    sc = hu / total
+    b = ['<defs><pattern id="fe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+         '<rect width="8" height="8" fill="#fed7aa"/><line x1="0" y1="0" x2="0" y2="8" stroke="#ea580c" stroke-width="3"/>'
+         '</pattern></defs>',
+         f'<rect x="20" y="{top}" width="{W - 40}" height="{so * sc:.1f}" fill="#cbd5e1" stroke="#334155"/>',
+         txt(W / 2, top + so * sc / 2 + 4, f"S.O. {so} K", 13, "700")]
+    for blk in snap["blocks"]:
+        y, h = top + blk["start"] * sc, blk["size"] * sc
+        if blk["job"] is not None:
+            hj = blk["used"] * sc
+            b.append(f'<rect x="20" y="{y:.1f}" width="{W - 40}" height="{hj:.1f}" fill="{pcolor(blk["job"])}" stroke="#334155"/>')
+            if hj >= 14:
+                b.append(txt(W / 2, y + hj / 2 + 4, f"{ids[blk['job']]} ({blk['used']} K)", 12, "700"))
+            if blk["size"] > blk["used"]:
+                hf = h - hj
+                b.append(f'<rect x="20" y="{y + hj:.1f}" width="{W - 40}" height="{hf:.1f}" fill="#fbcfe8" stroke="#be185d"/>')
+                if hf >= 14:
+                    b.append(txt(W / 2, y + hj + hf / 2 + 4, f"F.I. {blk['size'] - blk['used']} K", 11, "600", "#831843"))
+        else:
+            fill = "url(#fe)" if blk["fe"] else "#ffffff"
+            b.append(f'<rect x="20" y="{y:.1f}" width="{W - 40}" height="{h:.1f}" fill="{fill}" stroke="#334155" stroke-dasharray="4 3"/>')
+            if h >= 14:
+                b.append(txt(W / 2, y + h / 2 + 4, ("F.E. " if blk["fe"] else "Libre ") + f"{blk['size']} K", 11, "600", "#7c2d12" if blk["fe"] else "#64748b"))
+    return svg_wrap(W, top + hu + 14, "".join(b))

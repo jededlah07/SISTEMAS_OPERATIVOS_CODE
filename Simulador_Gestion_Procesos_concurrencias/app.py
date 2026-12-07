@@ -1,6 +1,7 @@
 import streamlit as st
 
 from concurrencia import tab_concurrency
+from memoria_ram import tab_memoria
 from procesos_cpu import tab_scheduler
 
 CSS = """
@@ -58,11 +59,14 @@ def main():
     st.markdown(CSS, unsafe_allow_html=True)
     st.title("Simulador de Sistemas Operativos")
     sidebar()
-    t1, t2 = st.tabs(["1. Procesos, Planificación de CPU y Monitor", "2. Concurrencia y Sincronización"])
+    t1, t2, t3 = st.tabs(["1. Procesos, Planificación de CPU y Monitor", "2. Concurrencia y Sincronización",
+                          "3. Gestión de Espacio de Memoria"])
     with t1:
         tab_scheduler()
     with t2:
         tab_concurrency()
+    with t3:
+        tab_memoria()
 
 
 if __name__ == "__main__":
